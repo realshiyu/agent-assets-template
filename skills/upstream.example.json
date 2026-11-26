@@ -1,0 +1,22 @@
+{
+  "repos": [
+    {
+      "name": "example-skills",
+      "displayName": "Example Upstream Skills",
+      "repoUrl": "https://github.com/example-org/example-skills.git",
+      "repository": "https://github.com/example-org/example-skills",
+      "homepage": "https://github.com/example-org/example-skills",
+      "description": "Selected reusable skills synced from an upstream GitHub repository.",
+      "author": {
+        "name": "Example Author",
+        "url": "https://github.com/example-org"
+      },
+      "upstreamManifest": ".claude-plugin/plugin.json",
+      "skillsRoot": "skills",
+      "skills": [
+        "example-skill-one",
+        "example-skill-two"
+      ]
+    }
+  ]
+}

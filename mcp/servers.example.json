@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "example-stdio-tool": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@example/mcp-server"
+      ]
+    },
+    "example-remote-mcp": {
+      "url": "https://api.example.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${EXAMPLE_API_TOKEN}"
+      },
+      "variables": [
+        {
+          "name": "EXAMPLE_API_TOKEN",
+          "title": "Example API Token",
+          "description": "Personal access token stored locally in the agent plugin form; never commit plaintext secrets."
+        }
+      ]
+    }
+  }
+}

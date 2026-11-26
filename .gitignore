@@ -1,0 +1,18 @@
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+.idea/
+.vscode/
+
+# Never commit local secrets or runtime caches
+.env
+.env.*
+*.local.json
+.cache/
+
+# Local incremental memory distillation state
+memory/.cursor.json
+memory/.cursor.pending.json
+memory/.delta-inbox.md
