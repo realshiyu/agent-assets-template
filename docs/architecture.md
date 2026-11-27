@@ -1,6 +1,6 @@
 # Architecture & Design Conventions
 
-本文档阐述 `agent-assets-template` 的核心理念、资产分层标准、多工具适配原则与安全边界。
+本文档阐述 `agent-assets-template` 的核心理念、参考 Anthropic 官方记忆工程研究的四层架构映射、多工具适配原则与安全边界。
 
 ---
 
@@ -19,9 +19,9 @@
 
 | 资产类型 | 仓库位置 | 开放标准 / 格式 | 跨 Agent 要点 |
 | :--- | :--- | :--- | :--- |
-| **全局规则** | `rules/AGENTS.md`<br>`rules/memory-core.md` | Plain Markdown | 写通用行为规范与工程偏好；不写死特定客户端专属工具名；常驻记忆规则严格控制在 **24 KB 以内** |
-| **长期记忆** | `memory/` | Plain Markdown + YAML Frontmatter | 按「画像 -> 索引 -> 主题 -> 日志」分层；不分工具子目录，仅在日志元数据用 `source` 标注来源 |
-| **技能（Skills）** | `skills/custom/`<br>`skills/upstream.json` | `SKILL.md` 规范 | **自建技能**直接进源码；**第三方开源技能**只登记上游 GitHub 仓库与所需 skill 列表，由脚本拉取并物理分发 |
+| **全局规则** | `rules/AGENTS.md`<br>`rules/memory-core.md` | Plain Markdown | 写通用行为规范与工程偏好；不写死特定客户端专属工具名；常驻记忆规则严格控制在 **24 KB / 200 行以内** |
+| **长期记忆** | `memory/` | Plain Markdown + YAML Frontmatter | 按「常驻精简核心 -> 无结论索引 -> 互链主题页 -> 日志与原会话真源」分层；不分工具子目录，仅在日志元数据用 `source` 标注来源 |
+| **技能（Skills）** | `skills/custom/`<br>`skills/upstream.json` | `SKILL.md` 规范 | **自建技能**直接进源码（存放固定可重放的多步骤流程）；**第三方开源技能**只登记上游 GitHub 仓库与所需 skill 列表，由脚本拉取并物理分发 |
 | **外部工具（MCP）** | `mcp/servers.json` | Standard MCP JSON | 只存 `command`/`args`/`url`；密钥一律使用 `${ENV_VAR}` 占位符，绝不落明文 |
 
 ### 明确不纳入版本控制的内容
@@ -32,15 +32,23 @@
 
 ---
 
-## 3. 为什么采用「纯 Markdown 三层记忆」而非私有数据库
+## 3. 记忆架构设计：对 Anthropic《The components of agent memory》的工程落地
 
-1. **零厂商锁定**：任何支持文件读写的 Agent、IDE 甚至 Obsidian 都可以直接浏览、检索和编辑。
-2. **上下文预算可控（Progressive Disclosure）**：
-   - **第 1 层（Always-On）**：`rules/memory-core.md` 仅放高密度个人偏好与跨项目原则（建议 3–6 KB），每轮自动生效。
-   - **第 2 层（Index + Topic）**：命中相关项目或回顾历史时，先读 `memory/index.md`，再只加载对应的 `memory/topics/<topic>.md`。
-   - **第 3 层（Detailed Logs）**：仅在需要排查命令、具体符号或时间线时，才按链接下钻 `memory/logs/YYYY-MM-DD-<slug>.md`。
-3. **冲突裁决规则（Contradiction Resolution）**：记忆只是带日期的历史上下文。当当前代码库源码、配置文件或运行现场与旧记忆冲突时，**始终以当前真实证据为准**，并同步修订过期的 `topics/*.md`。
-4. **可扩展性**：当前期条目在数十至数百篇时，零依赖纯索引最轻最稳；未来若增长到数千篇，可在不改变 Markdown 文件的前提下，在 `memory/` 上层挂载本地只读检索工具（如 BM25 / 本地检索 MCP）。
+本模板的记忆设计直接借鉴 **Anthropic Engineering（2026-11）发布的《[The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory)》** 与 **Claude Code 分层记忆实践**：
+
+| Anthropic 四层模型 | 本模板对应文件 | 工程约束与设计意图 |
+| :--- | :--- | :--- |
+| **1. Injected Context（预加载顶层）** | `rules/memory-core.md` + `memory/index.md` | 顶层常驻规则严格保持在 `24 KB` / `200` 行以内，避免指令随长度衰减，也防止错误规则毒化后续所有会话 |
+| **2. Structured Representations（互链 Wiki）** | `memory/topics/*.md` | 单页控制 `<= 10 KB`；跨主题用相对 Markdown 链接互链，既保留跨文档推理增益，又防止单页长成“博尔赫斯帝国地图” |
+| **3. Memory Notes（过程笔记）** | `memory/logs/YYYY-MM-DD-*.md` | 仅按需下钻读取，保留日期、来源与工作目录 frontmatter 及详细排查轨迹 |
+| **4. Raw Transcripts & Ground Truth（真源）** | 本地会话 `transcript.jsonl` + 当前仓库源码 | 增量采集时附带原 transcript 路径；记忆与源码/运行现场冲突时，**始终以当前真实证据为准** |
+
+### 五条关键实证护栏
+1. **无结论目录原则（Conclusion-Free Index）**：`memory/index.md` 只描述各 `topics/*.md` 的覆盖范围与检索词，不写动态结论。避免目录里一句过时或半截的摘要直接误导新会话，迫使检索时完整阅读对应主题页的边界与前置条件。
+2. **高显著性（Salience）筛选**：只沉淀跨会话需要复用、且无法直接从当前工作区代码一眼读出的结论（架构陷阱、纠偏规则、未验证边界、交接停点），不流水账式记录易变过程状态。
+3. **关键技术锚点原文照录**：Anthropic 的多文档评测显示，抽象改写容易丢失关键约束。记录工程结论时须原样保留精确类名、方法签名、SQL/表字段约束、配置键以及 `[Runtime-Verified]` / `[Source-Static]` / `[Unverified]` 验证口径。
+4. **知识与流程分流**：领域事实、踩坑边界留在 `memory/topics/`；一旦某个多步任务固化为可重复执行的标准操作规程，应提炼为 `skills/custom/<skill>/SKILL.md`，避免主题记忆被操作手册撑大。
+5. **离线“做梦（Dreaming）”+ 确定性体检**：不靠人工或模型肉眼查断链，改由 [`scripts/check-memory-health.ps1`](../scripts/check-memory-health.ps1) 确定性算出规则体积水位、索引与主题页双向断链、孤儿页及缺失 frontmatter，再由每周维护任务集中修补与合并。
 
 ---
 

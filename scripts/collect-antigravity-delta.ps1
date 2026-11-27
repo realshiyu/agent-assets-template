@@ -1,7 +1,7 @@
 ﻿param(
     [switch]$AdvanceCursor,
     [int]$LookbackHours = 24,
-    [int]$MaxCharsPerMessage = 1200,
+    [int]$MaxCharsPerMessage = 4000,
     [string[]]$SkipPromptMarkers = @(
         "每周例行维护任务",
         "每日记忆增量沉淀任务"
@@ -27,6 +27,18 @@ function Write-Utf8([string]$Path, [string]$Content) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
     [System.IO.File]::WriteAllText($Path, $Content, $Utf8NoBom)
+}
+
+function Format-MessageExcerpt([string]$Text, [int]$MaxChars, [int]$StepIdx) {
+    if ($Text.Length -le $MaxChars) {
+        return $Text
+    }
+    $headLen = [int][Math]::Floor($MaxChars * 0.65)
+    $tailLen = $MaxChars - $headLen
+    $omitted = $Text.Length - $headLen - $tailLen
+    $head = $Text.Substring(0, $headLen).TrimEnd()
+    $tail = $Text.Substring($Text.Length - $tailLen).TrimStart()
+    return "$head`n... [middle truncated ($omitted chars omitted); verify step $StepIdx in transcript.jsonl if exact details needed] ...`n$tail"
 }
 
 if ($AdvanceCursor) {
@@ -123,18 +135,14 @@ foreach ($dir in $convDirs) {
             } else {
                 $text = $text.Trim()
             }
-            if ($text.Length -gt $MaxCharsPerMessage) {
-                $text = $text.Substring(0, $MaxCharsPerMessage) + "... [truncated]"
-            }
+            $text = Format-MessageExcerpt $text $MaxCharsPerMessage $stepIdx
             if ($text) {
                 $ts = if ($obj.created_at) { [string]$obj.created_at } else { "" }
                 $entries.Add("### [User | step $stepIdx | $ts]`n$text")
             }
         } elseif ($obj.type -eq "PLANNER_RESPONSE" -and $obj.content) {
             $text = ([string]$obj.content).Trim()
-            if ($text.Length -gt $MaxCharsPerMessage) {
-                $text = $text.Substring(0, $MaxCharsPerMessage) + "... [truncated]"
-            }
+            $text = Format-MessageExcerpt $text $MaxCharsPerMessage $stepIdx
             if ($text) {
                 $ts = if ($obj.created_at) { [string]$obj.created_at } else { "" }
                 $entries.Add("### [Assistant | step $stepIdx | $ts]`n$text")
@@ -149,7 +157,7 @@ foreach ($dir in $convDirs) {
     if (-not $isAutomation -and $entries.Count -gt 0) {
         $deltaConvs++
         $deltaTurns += $entries.Count
-        $header = "## Conversation: $convId (updated: $($tf.LastWriteTime.ToString('yyyy-MM-dd HH:mm')))"
+        $header = "## Conversation: $convId (updated: $($tf.LastWriteTime.ToString('yyyy-MM-dd HH:mm')))`n- Transcript: $transcriptPath"
         $sections.Add($header + "`n`n" + ($entries -join "`n`n"))
     }
 }
